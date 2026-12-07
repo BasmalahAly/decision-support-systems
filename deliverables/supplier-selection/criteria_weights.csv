@@ -1,0 +1,5 @@
+Criterion,Weight,Direction,Measurement,Reason
+Cost,0.25,Cost,EGP per 1000 packaging units,Lower cost is preferred
+Quality,0.30,Benefit,Score from 0 to 100,Higher packaging quality is preferred
+Delivery_Time,0.20,Cost,Calendar days,Lower delivery time is preferred
+Reliability,0.25,Benefit,On-time delivery rate in percent,Higher reliability is preferred
