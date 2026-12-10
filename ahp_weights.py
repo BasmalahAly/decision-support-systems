@@ -16,16 +16,29 @@ defaults = {
 
 A = [[1.0] * n for _ in range(n)]
 
-print("How much more important is the first than the second?")
-print("1 = same, 3 = moderately more, 5 = strongly more, 9 = extremely more.")
+print("For each pair, first say which criterion is more important, then by how much.")
+print("Scale: 1 = same, 3 = moderately more, 5 = strongly more, 7 = very strongly, 9 = extremely more.")
 print("Press Enter to keep the value in brackets.")
 print()
 
 for i in range(n):
     for j in range(i + 1, n):
         d = defaults[(criteria[i], criteria[j])]
-        s = input(f"{criteria[i]} vs {criteria[j]} [{d}]: ").strip()
-        v = float(s) if s else d
+        if d >= 1:
+            d_who, d_mag = 1, d
+        else:
+            d_who, d_mag = 2, 1 / d
+
+        print(f"{criteria[i]} vs {criteria[j]}")
+        who = input(f"  which is more important? 1 = {criteria[i]}, 2 = {criteria[j]} [{d_who}]: ").strip()
+        who = int(who) if who else d_who
+
+        mag = input(f"  by how much? 1-9 [{d_mag:.2f}]: ").strip()
+        mag = float(mag) if mag else d_mag
+        while mag < 1 or mag > 9:
+            mag = float(input("  the scale runs from 1 to 9, try again: ").strip())
+
+        v = mag if who == 1 else 1 / mag
         A[i][j] = v
         A[j][i] = 1 / v
 
