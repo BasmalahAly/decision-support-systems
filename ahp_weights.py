@@ -44,7 +44,7 @@ for i in range(n):
 
 print()
 print("Pairwise matrix")
-print(f"{'':<15}" + "".join(f"{c[:8]:>10}" for c in criteria))
+print(f"{'':15}" + "".join(f"{c[:8]:>10}" for c in criteria))
 for i, c in enumerate(criteria):
     print(f"{c:<15}" + "".join(f"{A[i][j]:>10.3f}" for j in range(n)))
 
