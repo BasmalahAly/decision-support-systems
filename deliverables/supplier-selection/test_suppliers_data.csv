@@ -1,0 +1,5 @@
+Supplier_ID,Supplier_Name,Quoted_Cost_EGP_per_1000_Units,Quality_Score_0_100,Delivery_Time_Days,On_Time_Delivery_Rate_Percent
+S1,DeltaPack Supplies,42500,89,12,94
+S2,NileFlex Packaging,40500,83,18,87
+S3,PrimeWrap Egypt,45500,96,8,99
+S4,GreenCarton Works,40600,90,14,93

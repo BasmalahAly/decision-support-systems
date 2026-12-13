@@ -1,69 +1,105 @@
 import math
 
-criteria = ["Cost", "Quality", "Delivery_Time", "Reliability"]
-n = len(criteria)
+DEFAULT_CRITERIA = ["Cost", "Quality", "Delivery_Time", "Reliability"]
+SAATY_SCALE = (1, 3, 5, 7, 9)
 RI = {1: 0.0, 2: 0.0, 3: 0.58, 4: 0.90, 5: 1.12, 6: 1.24, 7: 1.32, 8: 1.41, 9: 1.45}
 
-# Defaults follow the team's agreed priorities (Cost 25, Quality 30, Delivery 20, Reliability 25)
-defaults = {
-    ("Cost", "Quality"): 0.83,
-    ("Cost", "Delivery_Time"): 1.25,
-    ("Cost", "Reliability"): 1.0,
-    ("Quality", "Delivery_Time"): 1.5,
-    ("Quality", "Reliability"): 1.2,
-    ("Delivery_Time", "Reliability"): 0.8,
-}
 
-A = [[1.0] * n for _ in range(n)]
+def calculate_ahp(pair_comparisons, criteria_list=None):
+    """Derive AHP weights from complete pairwise judgments on Saaty's scale."""
+    active_criteria = list(criteria_list if criteria_list is not None else DEFAULT_CRITERIA)
+    n = len(active_criteria)
+    if n < 2:
+        raise ValueError("AHP requires at least two criteria.")
 
-print("For each pair, first say which criterion is more important, then by how much.")
-print("Scale: 1 = same, 3 = moderately more, 5 = strongly more, 7 = very strongly, 9 = extremely more.")
-print("Press Enter to keep the value in brackets.")
-print()
+    expected_pairs = {(i, j) for i in range(n) for j in range(i + 1, n)}
+    missing = expected_pairs - set(pair_comparisons)
+    if missing:
+        raise ValueError("Every criterion pair needs a judgment before weights can be calculated.")
 
-for i in range(n):
-    for j in range(i + 1, n):
-        d = defaults[(criteria[i], criteria[j])]
-        if d >= 1:
-            d_who, d_mag = 1, d
-        else:
-            d_who, d_mag = 2, 1 / d
+    matrix = [[1.0] * n for _ in range(n)]
+    for (i, j), (who, magnitude) in pair_comparisons.items():
+        if (i, j) not in expected_pairs:
+            raise ValueError(f"Invalid criterion pair: {(i, j)}")
+        if who not in (1, 2):
+            raise ValueError("The more-important choice must be 1 or 2.")
+        try:
+            numeric_magnitude = float(magnitude)
+        except (TypeError, ValueError):
+            raise ValueError("AHP intensity must be one of 1, 3, 5, 7, or 9.")
+        if not numeric_magnitude.is_integer() or int(numeric_magnitude) not in SAATY_SCALE:
+            raise ValueError("AHP intensity must be one of 1, 3, 5, 7, or 9.")
+        magnitude = int(numeric_magnitude)
 
-        print(f"{criteria[i]} vs {criteria[j]}")
-        who = input(f"  which is more important? 1 = {criteria[i]}, 2 = {criteria[j]} [{d_who}]: ").strip()
-        who = int(who) if who else d_who
+        value = float(magnitude) if who == 1 else 1.0 / magnitude
+        matrix[i][j] = value
+        matrix[j][i] = 1.0 / value
 
-        mag = input(f"  by how much? 1-9 [{d_mag:.2f}]: ").strip()
-        mag = float(mag) if mag else d_mag
-        while mag < 1 or mag > 9:
-            mag = float(input("  the scale runs from 1 to 9, try again: ").strip())
+    geometric_means = [math.prod(row) ** (1.0 / n) for row in matrix]
+    total = sum(geometric_means)
+    weights = [value / total for value in geometric_means]
 
-        v = mag if who == 1 else 1 / mag
-        A[i][j] = v
-        A[j][i] = 1 / v
+    weighted_sum = [sum(matrix[i][j] * weights[j] for j in range(n)) for i in range(n)]
+    lambda_max = sum(weighted_sum[i] / weights[i] for i in range(n)) / n
+    consistency_index = (lambda_max - n) / (n - 1)
+    random_index = RI.get(n, 1.45)
+    consistency_ratio = consistency_index / random_index if random_index > 0 else 0.0
 
-print()
-print("Pairwise matrix")
-print(f"{'':15}" + "".join(f"{c[:8]:>10}" for c in criteria))
-for i, c in enumerate(criteria):
-    print(f"{c:<15}" + "".join(f"{A[i][j]:>10.3f}" for j in range(n)))
+    return {
+        "criteria": active_criteria,
+        "matrix": matrix,
+        "weights": weights,
+        "lambda_max": lambda_max,
+        "CI": consistency_index,
+        "CR": consistency_ratio,
+        "is_consistent": consistency_ratio < 0.10,
+    }
 
-gm = [math.prod(row) ** (1 / n) for row in A]
-total = sum(gm)
-weights = [g / total for g in gm]
 
-Aw = [sum(A[i][j] * weights[j] for j in range(n)) for i in range(n)]
-lambda_max = sum(Aw[i] / weights[i] for i in range(n)) / n
-CI = (lambda_max - n) / (n - 1)
-CR = CI / RI[n]
+def collect_pairwise_comparisons(criteria):
+    """Prompt for every AHP judgment; never silently supply default weights."""
+    comparisons = {}
+    print("For each pair, select which criterion is more important and the intensity.")
+    print("Scale: 1 = equal, 3 = moderate, 5 = strong, 7 = very strong, 9 = extreme.")
+    for i in range(len(criteria)):
+        for j in range(i + 1, len(criteria)):
+            print(f"\n{criteria[i]} vs {criteria[j]}")
+            while True:
+                who_text = input(f"More important (1 = {criteria[i]}, 2 = {criteria[j]}): ").strip()
+                if who_text in ("1", "2"):
+                    who = int(who_text)
+                    break
+                print("Enter 1 or 2.")
+            while True:
+                intensity_text = input("Intensity (1, 3, 5, 7, or 9): ").strip()
+                if intensity_text in {str(value) for value in SAATY_SCALE}:
+                    magnitude = int(intensity_text)
+                    break
+                print("Choose one of 1, 3, 5, 7, or 9.")
+            comparisons[(i, j)] = (who, magnitude)
+    return comparisons
 
-print()
-print("AHP weights")
-print("-" * 32)
-for name, w in zip(criteria, weights):
-    print(f"{name:<16}{w * 100:6.1f}%")
-print("-" * 32)
-print(f"lambda_max = {lambda_max:.4f}")
-print(f"CI         = {CI:.4f}")
-print(f"CR         = {CR:.4f}")
-print("Consistency: ACCEPTABLE (CR < 0.10)" if CR < 0.10 else "Consistency: TOO HIGH - revise the comparisons")
+
+def print_ahp_results(result):
+    criteria = result["criteria"]
+    matrix = result["matrix"]
+    print("\nPairwise matrix")
+    print(f"{'':18}" + "".join(f"{name[:12]:>14}" for name in criteria))
+    for name, row in zip(criteria, matrix):
+        print(f"{name:<18}" + "".join(f"{value:>14.3f}" for value in row))
+    print("\nAHP weights")
+    for name, weight in zip(criteria, result["weights"]):
+        print(f"{name:<18}{weight * 100:6.1f}%")
+    print(f"lambda_max = {result['lambda_max']:.4f}")
+    print(f"CI         = {result['CI']:.4f}")
+    print(f"CR         = {result['CR']:.4f}")
+    print("Consistency: ACCEPTABLE (CR < 0.10)" if result["is_consistent"] else "Consistency: TOO HIGH - revise the comparisons")
+
+
+def main():
+    comparisons = collect_pairwise_comparisons(DEFAULT_CRITERIA)
+    print_ahp_results(calculate_ahp(comparisons, DEFAULT_CRITERIA))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,7 @@
+Criterion_1,Criterion_2,More_Important,Intensity
+Cost,Quality,Quality,5
+Cost,Delivery_Time,Cost,3
+Cost,Reliability,Reliability,3
+Quality,Delivery_Time,Quality,7
+Quality,Reliability,Equal,1
+Delivery_Time,Reliability,Reliability,5

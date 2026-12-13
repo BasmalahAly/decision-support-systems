@@ -1,54 +1,87 @@
 import csv
+from pathlib import Path
 
-path = "deliverables/supplier-selection/suppliers_data.csv"
-
-criteria = ["Cost", "Quality", "Delivery_Time", "Reliability"]
-column = {
+DEFAULT_CRITERIA = ["Cost", "Quality", "Delivery_Time", "Reliability"]
+DEFAULT_COLUMN = {
     "Cost": "Quoted_Cost_EGP_per_1000_Units",
     "Quality": "Quality_Score_0_100",
     "Delivery_Time": "Delivery_Time_Days",
     "Reliability": "On_Time_Delivery_Rate_Percent",
 }
-lower_is_better = {"Cost": True, "Quality": False, "Delivery_Time": True, "Reliability": False}
+DEFAULT_LOWER_IS_BETTER = {"Cost": True, "Quality": False, "Delivery_Time": True, "Reliability": False}
 
-with open(path, newline="", encoding="utf-8") as f:
-    suppliers = list(csv.DictReader(f))
 
-defaults = [0.25, 0.30, 0.20, 0.25]
-weights = []
-print("Weights from AHP. Press Enter to accept each one.")
-for c, d in zip(criteria, defaults):
-    s = input(f"Weight for {c} [{d}]: ").strip()
-    weights.append(float(s) if s else d)
-
-total_w = sum(weights)
-weights = [w / total_w for w in weights]
-
-values = {c: [float(s[column[c]]) for s in suppliers] for c in criteria}
-
-normalized = {}
-for c in criteria:
-    v = values[c]
-    lo, hi = min(v), max(v)
-    rng = hi - lo
-    if rng == 0:
-        normalized[c] = [1.0 for _ in v]
-    elif lower_is_better[c]:
-        normalized[c] = [(hi - x) / rng for x in v]
+def run_decision_matrix(suppliers, weights, criteria_specs=None):
+    """Run a min-max weighted decision matrix using caller-supplied AHP weights."""
+    if criteria_specs is None:
+        criteria = DEFAULT_CRITERIA
+        column_map = DEFAULT_COLUMN
+        lower_map = DEFAULT_LOWER_IS_BETTER
     else:
-        normalized[c] = [(x - lo) / rng for x in v]
+        criteria = [item["key"] for item in criteria_specs]
+        column_map = {item["key"]: item["key"] for item in criteria_specs}
+        lower_map = {item["key"]: item["lower_is_better"] for item in criteria_specs}
 
-scores = []
-for i, s in enumerate(suppliers):
-    score = sum(weights[k] * normalized[c][i] for k, c in enumerate(criteria))
-    scores.append((s["Supplier_ID"], s["Supplier_Name"], score))
+    if not suppliers:
+        raise ValueError("At least one supplier is required.")
+    if len(weights) != len(criteria):
+        raise ValueError("The number of AHP weights must match the number of criteria.")
+    if any(float(weight) < 0 for weight in weights) or sum(weights) <= 0:
+        raise ValueError("AHP weights must be non-negative and have a positive total.")
 
-scores.sort(key=lambda r: r[2], reverse=True)
+    total_weight = sum(weights)
+    normalized_weights = [float(weight) / total_weight for weight in weights]
+    values = {key: [float(row[column_map[key]]) for row in suppliers] for key in criteria}
 
-print()
-print(f"{'Rank':<6}{'ID':<5}{'Supplier':<22}{'Score':>8}")
-print("-" * 41)
-for rank, (sid, name, score) in enumerate(scores, start=1):
-    print(f"{rank:<6}{sid:<5}{name:<22}{score:>8.4f}")
-print("-" * 41)
-print(f"Best alternative: {scores[0][1]} ({scores[0][0]})")
+    normalized = {}
+    for key in criteria:
+        column = values[key]
+        low, high = min(column), max(column)
+        spread = high - low
+        if spread == 0:
+            normalized[key] = [1.0] * len(column)
+        elif lower_map[key]:
+            normalized[key] = [(high - value) / spread for value in column]
+        else:
+            normalized[key] = [(value - low) / spread for value in column]
+
+    ranking = []
+    for index, supplier in enumerate(suppliers):
+        contributions = {
+            key: normalized_weights[position] * normalized[key][index]
+            for position, key in enumerate(criteria)
+        }
+        ranking.append({
+            "id": supplier["Supplier_ID"],
+            "name": supplier["Supplier_Name"],
+            "score": sum(contributions.values()),
+            "contributions": contributions,
+        })
+    ranking.sort(key=lambda row: row["score"], reverse=True)
+    return {"criteria": criteria, "weights": normalized_weights, "normalized": normalized, "ranking": ranking}
+
+
+def main():
+    from ahp_weights import calculate_ahp, collect_pairwise_comparisons, print_ahp_results
+
+    project_root = Path(__file__).resolve().parent
+    data_path = project_root / "deliverables" / "supplier-selection" / "test_suppliers_data.csv"
+    with data_path.open(newline="", encoding="utf-8") as file:
+        suppliers = list(csv.DictReader(file))
+
+    comparisons = collect_pairwise_comparisons(DEFAULT_CRITERIA)
+    ahp_result = calculate_ahp(comparisons, DEFAULT_CRITERIA)
+    print_ahp_results(ahp_result)
+    if not ahp_result["is_consistent"]:
+        raise SystemExit("AHP consistency is above 0.10. Revise the pairwise judgments and run again.")
+
+    result = run_decision_matrix(suppliers, ahp_result["weights"])
+    print(f"\n{'Rank':<6}{'ID':<5}{'Supplier':<24}{'Score':>9}")
+    print("-" * 44)
+    for rank, item in enumerate(result["ranking"], start=1):
+        print(f"{rank:<6}{item['id']:<5}{item['name']:<24}{item['score']:>9.4f}")
+    print(f"\nBest alternative: {result['ranking'][0]['name']} ({result['ranking'][0]['id']})")
+
+
+if __name__ == "__main__":
+    main()

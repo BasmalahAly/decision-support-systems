@@ -1,0 +1,9 @@
+Method,Rank,Supplier_ID,Supplier_Name,Score,S_plus,S_minus
+Weighted Decision Matrix,1,S3,PrimeWrap Egypt,0.875732,,
+Weighted Decision Matrix,2,S4,GreenCarton Works,0.571228,,
+Weighted Decision Matrix,3,S1,DeltaPack Supplies,0.531323,,
+Weighted Decision Matrix,4,S2,NileFlex Packaging,0.124268,,
+TOPSIS,1,S3,PrimeWrap Egypt,0.861653,0.007340,0.045717
+TOPSIS,2,S1,DeltaPack Supplies,0.525860,0.022140,0.024555
+TOPSIS,3,S4,GreenCarton Works,0.509427,0.023102,0.023990
+TOPSIS,4,S2,NileFlex Packaging,0.138347,0.045717,0.007340
